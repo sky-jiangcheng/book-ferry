@@ -128,7 +128,7 @@ export function buildFollowUpPrompts(lastUserQuery: string, assistantMessage?: A
     ];
   }
 
-  // �d�选提示附带稳定的优先级：数值越小越优先；相同优先级按插入顺序（order）排列。
+  // 候选提示附带稳定的优先级：数值越小越优先；相同优先级按插入顺序（order）排列。
   // 这样 top-3 的选择由显式策略决定，而不再依赖 Set 的插入顺序或 slice 的截取位置（见 issue #74）。
   type RankedPrompt = { text: string; priority: number; order: number };
   const prompts: RankedPrompt[] = [];
