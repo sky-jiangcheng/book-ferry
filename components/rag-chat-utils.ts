@@ -128,35 +128,50 @@ export function buildFollowUpPrompts(lastUserQuery: string, assistantMessage?: A
     ];
   }
 
-  const prompts: string[] = [];
+  // �d�选提示附带稳定的优先级：数值越小越优先；相同优先级按插入顺序（order）排列。
+  // 这样 top-3 的选择由显式策略决定，而不再依赖 Set 的插入顺序或 slice 的截取位置（见 issue #74）。
+  type RankedPrompt = { text: string; priority: number; order: number };
+  const prompts: RankedPrompt[] = [];
+  const add = (text: string, priority: number) => {
+    prompts.push({ text, priority, order: prompts.length });
+  };
   const firstTitle = recommendations[0]?.title;
 
+  // 优先级 1：超预算时把总价压回预算内（最需要纠偏）
+  // 优先级 2：围绕首本书扩展同主题（推荐质量最直接的延伸）
+  // 优先级 3：预算 / 数量 / 排除词等参数微调
   if (firstTitle) {
-    prompts.push(`保持当前主题，围绕《${firstTitle}》再补充 3 本同主题书`);
+    add(`保持当前主题，围绕《${firstTitle}》再补充 3 本同主题书`, 2);
   }
 
   if (typeof budget === 'number') {
-    prompts.push(`基于"${truncatedQuery}"，保持预算 ¥${budget} 不变，替换成更高相关度的书`);
+    add(`基于"${truncatedQuery}"，保持预算 ¥${budget} 不变，替换成更高相关度的书`, 3);
     if (totalPrice > budget) {
-      prompts.push(`基于"${truncatedQuery}"，严格把总价压到 ¥${budget} 以内`);
+      add(`基于"${truncatedQuery}"，严格把总价压到 ¥${budget} 以内`, 1);
     }
   } else {
-    prompts.push(`基于"${truncatedQuery}"，增加硬预算约束：总价不超过 150 元`);
+    add(`基于"${truncatedQuery}"，增加硬预算约束：总价不超过 150 元`, 3);
   }
 
   if (typeof targetCount === 'number') {
-    prompts.push(`基于"${truncatedQuery}"，数量固定 ${targetCount} 本，优先保留最相关的`);
+    add(`基于"${truncatedQuery}"，数量固定 ${targetCount} 本，优先保留最相关的`, 3);
   } else {
-    prompts.push(`基于"${truncatedQuery}"，把数量固定为 5 本并给出排序理由`);
+    add(`基于"${truncatedQuery}"，把数量固定为 5 本并给出排序理由`, 3);
   }
 
   if (excluded.length === 0) {
-    prompts.push(`基于"${truncatedQuery}"，增加排除词：教材、教辅`);
+    add(`基于"${truncatedQuery}"，增加排除词：教材、教辅`, 3);
   } else {
-    prompts.push(`基于"${truncatedQuery}"，继续排除：${excluded.join('、')}，并补充同主题替代书`);
+    add(`基于"${truncatedQuery}"，继续排除：${excluded.join('、')}，并补充同主题替代书`, 3);
   }
 
-  return Array.from(new Set(prompts)).slice(0, 3);
+  const seen = new Set<string>();
+  return prompts
+    .slice()
+    .sort((a, b) => a.priority - b.priority || a.order - b.order)
+    .filter((p) => (seen.has(p.text) ? false : (seen.add(p.text), true)))
+    .slice(0, 3)
+    .map((p) => p.text);
 }
 
 export function normalizeBookRecommendations(
