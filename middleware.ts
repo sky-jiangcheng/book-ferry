@@ -205,6 +205,21 @@ function isValidIp(ip: string): boolean {
  * 无法识别时不使用 127.0.0.1，避免多用户共享同一限流桶。
  */
 function extractClientIp(request: NextRequest): string {
+  // 可信代理注入的头优先：这些头由边缘网络（如 Cloudflare / Vercel）在入口处覆盖写入，
+  // 客户端无法伪造。仅在请求确实经过对应代理时才应启用，否则回退到常规头。
+  // 注意：只有在你的部署平台确实注入并覆盖这些头时才可信；自建直连公网部署请保持
+  // 这些头不被客户端透传，否则与 x-forwarded-for 一样可被伪造。
+  const trustedHeaders = ['cf-connecting-ip', 'true-client-ip'];
+  for (const header of trustedHeaders) {
+    const value = request.headers.get(header);
+    if (value) {
+      const firstIp = value.split(',')[0].trim();
+      if (firstIp && isValidIp(firstIp)) {
+        return removePort(firstIp).toLowerCase();
+      }
+    }
+  }
+
   // x-forwarded-for 可能包含多个 IP（代理链），取第一个（最接近客户端的）
   const forwardedFor = request.headers.get('x-forwarded-for');
   if (forwardedFor) {
@@ -221,8 +236,6 @@ function extractClientIp(request: NextRequest): string {
   }
 
   // 无法识别 IP 时使用 unknown（不使用 127.0.0.1 避免多用户共享同一限流桶）
-  // 注意: x-forwarded-for 可被客户端伪造。在生产环境（Vercel）中此头由边缘网络可信代理设置；
-  // 直接面向公网的部署应考虑使用可信代理列表验证或采用 True-Client-IP / CF-Connecting-IP 等替代来源。
   return 'unknown';
 }
 
