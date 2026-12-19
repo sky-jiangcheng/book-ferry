@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 
-import { sql } from '@vercel/postgres';
+import { sql } from "@/lib/db-adapter";
 
 interface CategoryItem {
   category: string;
@@ -125,7 +126,7 @@ async function searchCategories(query: string, limit: number = 20): Promise<Cate
   return result.rows;
 }
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     
@@ -154,3 +155,6 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('query', GETHandler);

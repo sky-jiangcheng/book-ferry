@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 
-import { sql } from '@vercel/postgres';
+import { sql } from "@/lib/db-adapter";
 import { APP_CONFIG } from '@/config/app';
-import { requireAuth } from '@/lib/auth';
 
 interface QualityIssue {
   issue_type: string;
@@ -187,9 +187,7 @@ async function getQualitySummary() {
   };
 }
 
-export async function GET(req: NextRequest) {
-  const authError = requireAuth(req);
-  if (authError) return authError;
+async function GETHandler(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
@@ -238,3 +236,6 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('admin', GETHandler);

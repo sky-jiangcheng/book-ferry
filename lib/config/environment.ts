@@ -7,6 +7,13 @@ export const config = {
     apiKey: process.env.GOOGLE_API_KEY || '',
     model: process.env.GOOGLE_MODEL || 'gemini-2.0-flash',
   },
+  // Default LLM gateway for this self-hosted deployment. OpenRouter speaks the
+  // OpenAI chat-completions API, so it works where Google's endpoint is blocked.
+  openrouter: {
+    apiKey: process.env.OPENROUTER_API_KEY || '',
+    baseUrl: process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1',
+    model: process.env.OPENROUTER_MODEL || 'deepseek/deepseek-v4.1-flash',
+  },
   openai: {
     apiKey: process.env.OPENAI_API_KEY || '',
     baseUrl: process.env.OPENAI_BASE_URL || '',
@@ -42,6 +49,9 @@ export const config = {
   },
   embedding: {
     model: process.env.EMBEDDING_MODEL || 'gemini-embedding-001',
+    // Optional self-hosted OpenAI-compatible embeddings endpoint
+    // (e.g. http://127.0.0.1:8100/v1 for the local BGE ONNX server).
+    baseUrl: process.env.EMBEDDING_BASE_URL || '',
     // Single source of truth: lib/embedding-dimension.mjs. An unsupported
     // value throws here rather than silently falling back to a dimension the
     // pgvector column does not use.
@@ -65,7 +75,9 @@ export const config = {
 
 export function validateConfig(): void {
   const missing: string[] = [];
-  if (!config.google.apiKey) missing.push('GOOGLE_API_KEY');
+  if (!config.openrouter.apiKey && !config.google.apiKey) {
+    missing.push('OPENROUTER_API_KEY (or GOOGLE_API_KEY)');
+  }
   if (!config.database.url) missing.push('POSTGRES_URL or DATABASE_URL');
 
   if (missing.length > 0) {
@@ -81,13 +93,22 @@ export function hasRedisConfig(): boolean {
   return Boolean(config.upstash.redisUrl && config.upstash.redisToken);
 }
 
+/** True when an OpenRouter key is configured (preferred LLM/embedding gateway). */
+export function hasOpenRouterConfig(): boolean {
+  return Boolean(config.openrouter.apiKey);
+}
+
 /**
- * ADR-0002 semantic recall: requires the feature flag, a Gemini API key
- * (to embed the query) and a database. Degrades silently to keyword-only
- * recall when any precondition is missing.
+ * ADR-0002 semantic recall: requires the feature flag, an embedding-capable
+ * API key (OpenRouter or Gemini, used to embed the query) and a database.
+ * Degrades silently to keyword-only recall when any precondition is missing.
  */
 export function isSemanticRecallEnabled(): boolean {
-  return config.search.semanticRecall && Boolean(config.google.apiKey) && hasDatabaseConfig();
+  return (
+    config.search.semanticRecall &&
+    Boolean(config.openrouter.apiKey || config.google.apiKey) &&
+    hasDatabaseConfig()
+  );
 }
 
 /** ADR-0003 full-text ranking signal (ts_rank_cd over the search_tsv column). */

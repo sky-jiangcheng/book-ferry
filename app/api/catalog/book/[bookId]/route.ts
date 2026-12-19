@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 
 import { getBookDetails } from '@/lib/clients/catalog-service';
 import { corsHeaders } from '@/lib/utils/cors';
@@ -10,7 +11,7 @@ interface RouteContext {
   }>;
 }
 
-export async function GET(_req: NextRequest, context: RouteContext) {
+async function GETHandler(_req: NextRequest, context: RouteContext) {
   try {
     const { bookId } = await context.params;
     const normalizedBookId = bookId.trim();
@@ -39,3 +40,6 @@ export async function GET(_req: NextRequest, context: RouteContext) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('query', GETHandler);

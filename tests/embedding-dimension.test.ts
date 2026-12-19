@@ -20,7 +20,7 @@ test('resolveEmbeddingDimensions falls back to the canonical default', () => {
 });
 
 test('resolveEmbeddingDimensions accepts every supported dimension', () => {
-  assert.deepEqual(SUPPORTED_EMBEDDING_DIMENSIONS, [768, 1536, 3072]);
+  assert.deepEqual(SUPPORTED_EMBEDDING_DIMENSIONS, [512, 768, 1536, 3072]);
   for (const dimension of SUPPORTED_EMBEDDING_DIMENSIONS) {
     assert.equal(resolveEmbeddingDimensions({ EMBEDDING_DIMENSIONS: String(dimension) }), dimension);
   }

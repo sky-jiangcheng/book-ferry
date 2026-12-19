@@ -5,7 +5,7 @@
  * Usage: node scripts/vercel/init-db.mjs
  */
 
-import { sql } from '@vercel/postgres';
+import { sql } from "../lib/local-pg.mjs";
 
 import { parseVectorColumnDimension, resolveEmbeddingDimensions } from '../../lib/embedding-dimension.mjs';
 

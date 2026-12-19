@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { withGateway } from '@/lib/gateway';
+import { sql } from "@/lib/db-adapter";
 import { corsHeaders, handleCorsPreflightRequest } from '@/lib/utils/cors';
 import { logServerError, buildSafeErrorResponse } from '@/lib/utils/safe-error';
-import { requireAdminAuth } from '@/lib/utils/admin-auth';
 import { z } from 'zod';
 
 export async function OPTIONS(req: NextRequest) {
@@ -18,7 +18,7 @@ const createSchema = z.object({
   sort_order: z.number().int().min(0).optional(),
 });
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const result = await sql`
       SELECT
@@ -45,11 +45,8 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
-    // 认证检查
-    const authError = await requireAdminAuth(req);
-    if (authError) return authError;
 
     const body = await req.json();
     const parsed = createSchema.safeParse(body);
@@ -81,11 +78,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE(req: NextRequest) {
+async function DELETEHandler(req: NextRequest) {
   try {
-    // 认证检查
-    const authError = await requireAdminAuth(req);
-    if (authError) return authError;
 
     const code = req.nextUrl.searchParams.get('code');
     if (!code) {
@@ -108,3 +102,8 @@ export async function DELETE(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('query', GETHandler);
+export const POST = withGateway('admin', POSTHandler);
+export const DELETE = withGateway('admin', DELETEHandler);

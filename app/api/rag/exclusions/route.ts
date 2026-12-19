@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { withGateway } from '@/lib/gateway';
+import { sql } from "@/lib/db-adapter";
 import { corsHeaders } from '@/lib/utils/cors';
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const libraryCode = url.searchParams.get('library_code');
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const body = await req.json();
     const { keyword, library_code, action } = body;
@@ -72,3 +73,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to update exclusion keyword' }, { status: 500 });
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('query', GETHandler);
+export const POST = withGateway('admin', POSTHandler);

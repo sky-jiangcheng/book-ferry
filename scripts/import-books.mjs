@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 
-import { sql } from '@vercel/postgres';
+import { sql } from "./lib/local-pg.mjs";
 
 function resolveInputPath(rawPath) {
   if (!rawPath) {

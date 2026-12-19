@@ -50,6 +50,7 @@ export function buildPseudoSql(
   requirement: RequirementAnalysis,
   categoryWeight: number,
   keywordWeight: number,
+  libraryCategory?: string,
 ): string {
   const clauses: string[] = [];
   const categories = requirement.categories.filter(Boolean);
@@ -74,14 +75,24 @@ export function buildPseudoSql(
   if (typeof requirement.constraints.publication_year_min === 'number') {
     clauses.push(`publication_year >= ${requirement.constraints.publication_year_min}`);
   }
+  if (typeof requirement.constraints.publication_year_max === 'number') {
+    clauses.push(`publication_year <= ${requirement.constraints.publication_year_max}`);
+  }
+  if (libraryCategory && libraryCategory !== 'none') {
+    clauses.push(
+      `library_codes @> ARRAY['${libraryCategory.replaceAll("'", "''")}']::text[]`,
+    );
+  }
+
+  const limit = Math.min(requirement.constraints.target_count ?? 15, 1000);
 
   return [
     '-- 查询预览：确认调整后才会生效',
-    `-- category_weight = ${categoryWeight.toFixed(1)}, keyword_weight = ${keywordWeight.toFixed(1)}`,
+    `-- 推荐数量 = ${limit} 本 | category_weight = ${categoryWeight.toFixed(1)}, keyword_weight = ${keywordWeight.toFixed(1)}`,
     'SELECT title, author, category, price, relevance_score',
     'FROM books',
     clauses.length > 0 ? `WHERE ${clauses.join('\n  AND ')}` : '-- 暂无过滤条件',
     'ORDER BY relevance_score DESC',
-    `LIMIT ${Math.min(requirement.constraints.target_count ?? 15, 100)};`,
+    `LIMIT ${limit};`,
   ].join('\n');
 }

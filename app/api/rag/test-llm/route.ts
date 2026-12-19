@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { generateText } from 'ai';
 import { z } from 'zod';
 import { createModel } from '@/lib/ai/model-factory';
+import { getGoogleModel } from '@/lib/ai/google-model';
 import { logServerError } from '@/lib/utils/safe-error';
 
 const providerSchema = z.object({
@@ -11,7 +13,7 @@ const providerSchema = z.object({
   baseUrl: z.string().optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const parsed = providerSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -19,6 +21,23 @@ export async function POST(req: NextRequest) {
     }
 
     const config = parsed.data;
+
+    // Empty apiKey → the client relies on the server-side default model
+    // (OPENROUTER_* / GOOGLE_* env config). Test that instead of failing.
+    if (!config.apiKey.trim()) {
+      const model = getGoogleModel();
+      const start = Date.now();
+      const { text } = await generateText({
+        model,
+        prompt: 'Hi',
+        maxOutputTokens: 2,
+      });
+      return NextResponse.json({
+        ok: true,
+        latency: Date.now() - start,
+        response: text.slice(0, 50),
+      });
+    }
 
     if (config.type === 'openai-compatible' && config.baseUrl) {
       const chatUrl = config.baseUrl.replace(/\/+$/, '') + '/chat/completions';
@@ -97,3 +116,6 @@ URL: ${chatUrl}
     });
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('admin', POSTHandler);

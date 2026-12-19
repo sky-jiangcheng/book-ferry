@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { runRAGPipeline } from '@/lib/agents/orchestrator';
 import { handleStreamingRequest } from '@/lib/vercel/rag-chat';
 import { corsHeaders, handleCorsPreflightRequest } from '@/lib/utils/cors';
@@ -22,7 +23,7 @@ export async function OPTIONS(req: NextRequest) {
   return handleCorsPreflightRequest(req);
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const contentType = req.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
@@ -65,3 +66,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);

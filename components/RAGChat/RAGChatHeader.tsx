@@ -1,13 +1,13 @@
 export function RAGChatHeader() {
   return (
-    <div className="mb-5">
-      <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300/80">
-        Book discovery
-      </div>
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-100">
-        想找什么书？
-      </h1>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
+    <div className="lib-hero mb-6">
+      <span className="lib-hero-watermark" aria-hidden="true">
+        書渡
+      </span>
+      <div className="lib-hero-eyebrow">Book Ferry · 典藏检索</div>
+      <h1 className="lib-hero-title">执卷寻书，问渡书海</h1>
+      <div className="lib-hero-rule" />
+      <p className="lib-hero-sub">
         描述主题、读者、数量、预算或不想出现的内容。系统会先生成查询草稿，确认后再检索。
       </p>
     </div>

@@ -181,6 +181,7 @@ async function retrieveKeyword(requirement: RequirementAnalysis, topK: number, o
       price_min: requirement.constraints.price_min,
       price_max: requirement.constraints.price_max,
       publication_year_min: requirement.constraints.publication_year_min,
+      publication_year_max: requirement.constraints.publication_year_max,
       query: requirement.original_query,
       search_terms: searchTerms,
       limit: topK * 2,

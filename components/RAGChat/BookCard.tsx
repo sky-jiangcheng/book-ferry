@@ -44,7 +44,7 @@ export function BookCard({ book }: { book: BookRecommendation }) {
               ¥{Number(book.price).toFixed(2)}
             </span>
             {matchPct !== null && (
-              <span className="rounded-md border border-blue-500/25 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-bold text-blue-400">
+              <span className="rounded-md border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
                 {matchPct}%
               </span>
             )}
@@ -92,7 +92,7 @@ export function BookCard({ book }: { book: BookRecommendation }) {
           ¥{Number(book.price).toFixed(2)}
         </span>
         {matchPct !== null ? (
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-400">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300">
             <Sparkles className="h-3 w-3" />
             {matchPct}% 匹配
           </span>

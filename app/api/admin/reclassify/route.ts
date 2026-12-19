@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { withGateway } from '@/lib/gateway';
+import { sql } from "@/lib/db-adapter";
 import { corsHeaders } from '@/lib/utils/cors';
 import { logServerError, buildSafeErrorResponse } from '@/lib/utils/safe-error';
-import { requireAdminAuth } from '@/lib/utils/admin-auth';
 
 const BATCH_SIZE = 200;
 
@@ -16,11 +16,8 @@ const BATCH_SIZE = 200;
  * Uses keyset pagination so it's safe to interrupt and resume.
  * Returns progress so the frontend can show status.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
-    // 认证检查
-    const authError = await requireAdminAuth(req);
-    if (authError) return authError;
 
     // Load all active classification rules: { keyword, category }
     const rulesResult = await sql<{ keyword: string; category: string }>`
@@ -138,3 +135,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('admin', POSTHandler);

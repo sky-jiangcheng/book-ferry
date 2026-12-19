@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { sql } from '@vercel/postgres';
+import { sql } from "@/lib/db-adapter";
 
 import { embedQueryText, vectorToPgLiteral } from '@/lib/ai/embeddings';
 import config, { isFulltextRankEnabled, isGraphNeighborsEnabled, isSemanticRecallEnabled } from '@/lib/config/environment';

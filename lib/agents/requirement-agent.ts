@@ -234,6 +234,62 @@ export function extractQueryKeywords(query: string): string[] {
   return Array.from(new Set(keywords)).slice(0, 16);
 }
 
+/**
+ * Does the query itself carry any numeric signal (a digit, or a Chinese
+ * numeral followed by a unit like 元/本/年)?
+ */
+const NUMERIC_SIGNAL_RE = /\d|[零一二两三四五六七八九十百千万亿]+\s*(?:元|块|本|册|年)/u;
+
+export function hasNumericSignal(query: string): boolean {
+  return NUMERIC_SIGNAL_RE.test(query);
+}
+
+/**
+ * Drop obviously invalid / placeholder constraint bounds that LLM output
+ * sometimes contains.
+ *
+ * DeepSeek regularly emits a full constraints object even when the user set no
+ * such constraint, e.g. `{ budget: 0, target_count: 0, price_min: 0,
+ * price_max: 0, publication_year_min: 1900, publication_year_max: 2100 }`.
+ * Those "zero/wide-open" values are worse than absent: `price <= 0` matches
+ * no book at all, which empties the keyword channel and forces the popular
+ * fallback (only a handful of books then survive the category filter — e.g.
+ * asking for 500 books returned 37).
+ */
+export function sanitizeRequirementConstraints(
+  constraints: RequirementAnalysis['constraints'],
+): RequirementAnalysis['constraints'] {
+  const c: RequirementAnalysis['constraints'] = { ...(constraints ?? {}) };
+
+  // A zero/negative budget or target count carries no information.
+  if (typeof c.budget === 'number' && c.budget <= 0) delete c.budget;
+  if (typeof c.target_count === 'number' && c.target_count <= 0) delete c.target_count;
+
+  // price_min = 0 is a no-op, price_max <= 0 excludes every book.
+  if (typeof c.price_min === 'number' && c.price_min < 0) delete c.price_min;
+  if (typeof c.price_max === 'number' && c.price_max <= 0) delete c.price_max;
+  if (
+    typeof c.price_min === 'number' &&
+    typeof c.price_max === 'number' &&
+    c.price_max < c.price_min
+  ) {
+    delete c.price_max;
+  }
+
+  // 1900/2100 are the schema's absolute bounds — an LLM filling them in means
+  // "no constraint", not a real 1900–2100 filter.
+  if (typeof c.publication_year_min === 'number' && c.publication_year_min <= 1900) {
+    delete c.publication_year_min;
+  }
+  if (typeof c.publication_year_max === 'number' && c.publication_year_max >= 2100) {
+    delete c.publication_year_max;
+  }
+
+  if (typeof c.author === 'string' && c.author.trim() === '') delete c.author;
+
+  return c;
+}
+
 function normalizeRequirement(
   userQuery: string,
   draft: RequirementAnalysis,
@@ -291,13 +347,27 @@ function normalizeRequirement(
   const publicationYearMax = parsePublicationYearMax(positiveQuery);
   if (recencyPreference) preferences.add(recencyPreference);
 
+  const baseConstraints = sanitizeRequirementConstraints(draft.constraints);
+  if (!hasNumericSignal(positiveQuery)) {
+    // The query carries no number at all → every numeric bound the LLM put in
+    // is invented (DeepSeek routinely returns budget: 10 / target_count: 10
+    // for a plain "给高中生推荐历史阅读书籍"). Enforcing them would cap a
+    // 500-book request to a single book, so drop them.
+    delete baseConstraints.budget;
+    delete baseConstraints.target_count;
+    delete baseConstraints.price_min;
+    delete baseConstraints.price_max;
+    delete baseConstraints.publication_year_min;
+    delete baseConstraints.publication_year_max;
+  }
+
   return {
     ...draft,
     original_query: userQuery,
     categories: Array.from(categories),
     keywords: Array.from(keywords),
     constraints: {
-      ...draft.constraints,
+      ...baseConstraints,
       ...(budget !== undefined ? { budget } : {}),
       ...(targetCount !== undefined ? { target_count: targetCount } : {}),
       ...(publicationYearMin !== undefined ? { publication_year_min: publicationYearMin } : {}),
@@ -334,7 +404,16 @@ ${JSON.stringify(sanitizePromptInput(userQuery))}
 1. categories: 用户提到的书籍分类（如"小说"，"历史"，"围棋"，"计算机"等）
 2. keywords: 关键词（书名、主题、作者等关键词）
 3. expanded_search_terms: 搜索扩展词——根据用户的意图，生成 5-15 个同义/近义/相关的搜索词，用于覆盖用户可能不知道但内容相关的表达。例如用户说"围棋入门"，扩展词可以是["围棋", "围棋入门", "围棋教程", "围棋基础", "围棋技巧", "学围棋", "围棋初级", "围棋"]；用户说"Python编程"，扩展词可以是["Python", "Python编程", "Python开发", "Python入门", "编程", "Python语言"]。**要求：必须包含用户的原始关键词。**
-4. constraints: 约束条件 - 预算（总价上限），目标书籍数量，特定作者，价格区间，最近出版年份下限(publication_year_min，例如当前为2026年，“近2年”填2025)，出版年份上限(publication_year_max，例如“2020年以前”填2020，“2020-2025年”取2025)，排除关键词(exclude_keywords)
+4. constraints: 只填写用户**明确说出**的约束；用户没提到的字段必须**省略**（不要填 0、不要填默认值、不要凭常识猜测）。
+   - budget: 仅当用户明确说"预算 X 元 / 总价不超过 X 元"时填（元）。
+   - target_count: 仅当用户明确说数量（如"推荐 3 本""50 本"）时填。
+   - author: 仅当用户点名作者时填。
+   - price_min / price_max: 仅当用户明确说单本书的价格区间（"单价 30 元以内"）时填。
+   - publication_year_min: 仅当用户说"近 N 年 / 20XX 年以后 / 以来"等时填（当前年份 ${new Date().getFullYear()}，"近 2 年"→ ${new Date().getFullYear() - 1}）。
+   - publication_year_max: 仅当用户说"20XX 年以前 / 之前"或给出年份范围上限时填。
+   - exclude_keywords: 仅当用户说"不要 / 排除 / 不含 X"时填 X 的词。
+   ⚠️ 严禁编造数字：没有依据时 constraints 写 {}；不要用 0、1900、2100 这类占位值表示"不限"；不要因为"高中生""小学生"就擅自填 target_count / budget / 年份。
+   ✅ 示例：用户"给高中生推荐历史阅读书籍" → constraints = {}（没有任何数字约束）。用户"预算 100 元，推荐 3 本历史书" → constraints = { "budget": 100, "target_count": 3 }。
 5. preferences: 用户偏好描述（如"深入浅出"，"经典"，"新书"）
 6. inferred_library_type: 智能判断当前查询意图对应的目标图书馆别。从以下固定值中选择一个：'公共馆'、'成人目录'、'初高中'、'小学'、'大学'、'none'。
    - 判断指南：

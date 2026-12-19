@@ -9,7 +9,7 @@
  *
  * Environment: POSTGRES_URL or DATABASE_URL must be set.
  */
-import { createPool } from '@vercel/postgres';
+import { createPool } from "./lib/local-pg.mjs";
 import { loadEnvFile } from './lib/load-env.mjs';
 
 const BATCH_SIZE = parseInt(process.argv.find(a => a.startsWith('--batch-size='))?.split('=')[1] || '500', 10);

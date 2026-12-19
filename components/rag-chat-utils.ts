@@ -31,6 +31,7 @@ export interface RequirementSnapshot {
     budget?: number;
     target_count?: number;
     publication_year_min?: number;
+    publication_year_max?: number;
     exclude_keywords?: string[];
   };
 }
@@ -345,6 +346,13 @@ export function normalizeRequirementSnapshot(
             publication_year_min: typeof constraints.publication_year_min === 'number'
               ? constraints.publication_year_min
               : Number(constraints.publication_year_min) || undefined,
+          }
+        : {}),
+      ...(constraints.publication_year_max != null
+        ? {
+            publication_year_max: typeof constraints.publication_year_max === 'number'
+              ? constraints.publication_year_max
+              : Number(constraints.publication_year_max) || undefined,
           }
         : {}),
       exclude_keywords: Array.isArray(constraints.exclude_keywords) ? constraints.exclude_keywords as string[] : [],

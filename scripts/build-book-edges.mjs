@@ -21,7 +21,7 @@
  * series field yet; add an edge insert here when that field exists.
  */
 
-import { createPool } from '@vercel/postgres';
+import { createPool } from "./lib/local-pg.mjs";
 
 import { loadEnvFile } from './lib/load-env.mjs';
 

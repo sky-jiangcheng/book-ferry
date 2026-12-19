@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { withGateway } from '@/lib/gateway';
+import { sql } from "@/lib/db-adapter";
 import { corsHeaders } from '@/lib/utils/cors';
 import { logServerError, buildSafeErrorResponse } from '@/lib/utils/safe-error';
-import { requireAdminAuth } from '@/lib/utils/admin-auth';
 import { z } from 'zod';
 
 type RouteParams = { params: Promise<{ code: string }> };
 
-export async function GET(req: NextRequest, { params }: RouteParams) {
+async function GETHandler(req: NextRequest, { params }: RouteParams) {
   try {
     const { code } = await params;
     if (!code) {
@@ -35,11 +35,8 @@ const putSchema = z.object({
   keywords: z.array(z.string().min(1)),
 });
 
-export async function PUT(req: NextRequest, { params }: RouteParams) {
+async function PUTHandler(req: NextRequest, { params }: RouteParams) {
   try {
-    // 认证检查
-    const authError = await requireAdminAuth(req);
-    if (authError) return authError;
 
     const { code } = await params;
     if (!code) {
@@ -109,3 +106,7 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('admin', GETHandler);
+export const PUT = withGateway('admin', PUTHandler);

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { sql } from '@vercel/postgres';
+import { sql } from "@/lib/db-adapter";
 
 import { parseVectorColumnDimension } from '@/lib/embedding-dimension.mjs';
 

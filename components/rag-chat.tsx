@@ -13,6 +13,7 @@ import {
   type SessionItem,
 } from '@/components/rag-chat-utils';
 import { RAGChatHeader } from '@/components/RAGChat/RAGChatHeader';
+import { AdminAuthBar } from '@/components/RAGChat/AdminAuthBar';
 import { StarterPrompts } from '@/components/RAGChat/StarterPrompts';
 import { MessageList } from '@/components/RAGChat/MessageList';
 import { ChatInput } from '@/components/RAGChat/ChatInput';
@@ -29,8 +30,17 @@ import type { RequirementAnalysis } from '@/lib/types/rag';
 import { Menu, X, Sliders, FileSearch } from 'lucide-react';
 import type { LLMProviderConfig } from '@/lib/config/provider-config';
 import { loadProviderConfig, saveProviderConfig } from '@/lib/config/provider-config';
+import { safeRandomUUID } from '@/lib/utils/safe-uuid';
 
-const CHAT_REQUEST_TIMEOUT_MS = 30_000;
+const CHAT_REQUEST_TIMEOUT_MS = 120_000;
+
+/** `/api/rag/chat` accepts `limit` in 1..1000; clamp LLM-suggested counts into it. */
+const CHAT_LIMIT_MIN = 1;
+const CHAT_LIMIT_MAX = 1000;
+function clampTargetCount(value: number): number {
+  if (!Number.isFinite(value)) return 15;
+  return Math.min(CHAT_LIMIT_MAX, Math.max(CHAT_LIMIT_MIN, Math.trunc(value)));
+}
 
 export function RAGChat() {
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -62,7 +72,7 @@ export function RAGChat() {
   const [libraryCategory, setLibraryCategory] = useState<string>('none');
   const [availableCategories, setAvailableCategories] = useState<{ code: string; name: string; keyword_count: number }[]>([]);
   const [loadingCategory, setLoadingCategory] = useState(false);
-  const [llmProvider, setLlmProvider] = useState<LLMProviderConfig>({ type: 'openai-compatible' as const, apiKey: '', model: 'gemini-2.0-flash' });
+  const [llmProvider, setLlmProvider] = useState<LLMProviderConfig>({ type: 'openai-compatible' as const, apiKey: '', model: 'deepseek/deepseek-v4.1-flash' });
 
   useEffect(() => {
     setLlmProvider(loadProviderConfig());
@@ -129,7 +139,7 @@ export function RAGChat() {
     }
 
     if (parsedSessions.length === 0) {
-      const newSessId = crypto.randomUUID();
+      const newSessId = safeRandomUUID();
       const defaultSession: SessionItem = {
         id: newSessId,
         title: '新推荐会话',
@@ -165,7 +175,7 @@ export function RAGChat() {
     if (activeSession) {
       setMessages(activeSession.messages || []);
       setLastSql(activeSession.lastSql);
-      setTargetCount(activeSession.targetCount ?? 15);
+      setTargetCount(clampTargetCount(activeSession.targetCount ?? 15));
       setCategoryWeight(activeSession.categoryWeight ?? 1.2);
       setKeywordWeight(activeSession.keywordWeight ?? 0.6);
       setSelectedExclusions(activeSession.selectedExclusions ?? []);
@@ -195,7 +205,7 @@ export function RAGChat() {
   }, [activeSessionId]);
 
   const handleCreateSession = useCallback(() => {
-    const newSessId = crypto.randomUUID();
+    const newSessId = safeRandomUUID();
     const newSession: SessionItem = {
       id: newSessId,
       title: '新推荐会话',
@@ -235,7 +245,7 @@ export function RAGChat() {
     if (confirm('确认删除该推荐会话吗？')) {
       setSessions((prev) => {
         let updated = prev.filter(s => s.id !== id);
-        const nextActiveId = updated[0]?.id || crypto.randomUUID();
+        const nextActiveId = updated[0]?.id || safeRandomUUID();
         if (updated.length === 0) {
           updated = [{
             id: nextActiveId,
@@ -454,12 +464,18 @@ export function RAGChat() {
     nextStrategy: { type: 'ai' | 'template'; label: string; detail: string },
   ) => {
     const inferredCat = requirement.inferred_library_type || 'none';
+    // The LLM can return an absurd target_count (e.g. 1000). Clamp it to the
+    // range /api/rag/chat accepts (limit 1..200) or the request is rejected
+    // with 400 Invalid request.
+    const safeTargetCount = clampTargetCount(
+      requirement.constraints.target_count ?? targetCount,
+    );
     const nextRequirement = {
       ...requirement,
       original_query: query,
       constraints: {
         ...requirement.constraints,
-        target_count: requirement.constraints.target_count ?? targetCount,
+        target_count: safeTargetCount,
         exclude_keywords: exclusions,
       },
     };
@@ -472,7 +488,7 @@ export function RAGChat() {
       ...(requirement.keywords || []),
       ...(requirement.expanded_search_terms || []),
     ])]);
-    setTargetCount(nextRequirement.constraints.target_count ?? targetCount);
+    setTargetCount(safeTargetCount);
     setLibraryCategory(inferredCat);
     setStrategy(nextStrategy);
     setInput('');
@@ -483,7 +499,7 @@ export function RAGChat() {
         ...(requirement.keywords || []),
         ...(requirement.expanded_search_terms || []),
       ])],
-      targetCount: nextRequirement.constraints.target_count ?? targetCount,
+      targetCount: safeTargetCount,
       libraryCategory: inferredCat,
     });
   }, [targetCount, updateActiveSession]);
@@ -547,7 +563,7 @@ export function RAGChat() {
       expanded_search_terms: selectedKeywords,
       constraints: {
         ...draftRequirement.constraints,
-        target_count: targetCount,
+        target_count: clampTargetCount(targetCount),
         exclude_keywords: selectedExclusions,
       },
     };
@@ -565,7 +581,7 @@ export function RAGChat() {
     const name = window.prompt('模板名称', session.title || '新需求模板')?.trim();
     if (!name) return;
     const nextTemplate: RequirementTemplate = {
-      id: crypto.randomUUID(),
+      id: safeRandomUUID(),
       name,
       sourceText: preparedQuery,
       normalizedText: normalizeRequirementText(preparedQuery),
@@ -573,7 +589,7 @@ export function RAGChat() {
         ...(confirmedRequirement ?? draftRequirement),
         constraints: {
           ...(confirmedRequirement ?? draftRequirement).constraints,
-          target_count: targetCount,
+          target_count: clampTargetCount(targetCount),
           exclude_keywords: selectedExclusions,
         },
       },
@@ -608,7 +624,7 @@ export function RAGChat() {
     [updateActiveSession]
   );
 
-  const handleExportExcel = useCallback(async (currentMessage: MessageType) => {
+  const handleExport = useCallback(async (currentMessage: MessageType, format: 'xlsx' | 'csv' = 'xlsx') => {
     if (exporting) return;
     setExporting(true);
 
@@ -632,6 +648,7 @@ export function RAGChat() {
           books: allBooks,
           budget: currentMessage.requirement?.constraints?.budget ?? null,
           total_price: totalPrice,
+          format,
         }),
       });
 
@@ -643,7 +660,7 @@ export function RAGChat() {
       const blob = await res.blob();
       const disposition = res.headers.get('Content-Disposition') || '';
       const match = disposition.match(/filename\*=UTF-8''(.+)/);
-      const filename = match ? decodeURIComponent(match[1]) : '书单.xlsx';
+      const filename = match ? decodeURIComponent(match[1]) : (format === 'csv' ? '书单.csv' : '书单.xlsx');
 
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -662,17 +679,27 @@ export function RAGChat() {
     }
   }, [messages, exporting]);
 
+  const handleExportExcel = useCallback(
+    (currentMessage: MessageType) => handleExport(currentMessage, 'xlsx'),
+    [handleExport],
+  );
+
+  const handleExportCsv = useCallback(
+    (currentMessage: MessageType) => handleExport(currentMessage, 'csv'),
+    [handleExport],
+  );
+
   const submitQuery = useCallback(async (rawInput: string, prepared?: RequirementAnalysis) => {
     const trimmed = rawInput.trim();
     if (!trimmed || isLoading) return;
 
     const userMessage: MessageType = {
-      id: crypto.randomUUID(),
+      id: safeRandomUUID(),
       role: 'user',
       content: trimmed,
       status: 'done',
     };
-    const assistantMessageId = crypto.randomUUID();
+    const assistantMessageId = safeRandomUUID();
 
     const isFirstMsg = messages.length === 0;
     const newTitle = isFirstMsg
@@ -711,7 +738,7 @@ export function RAGChat() {
         body: JSON.stringify({
           query: trimmed,
           sessionId: sessionId || undefined,
-          limit: targetCount,
+          limit: clampTargetCount(targetCount),
           excludeKeywords: selectedExclusions,
           categoryWeight: categoryWeight,
           keywordWeight: keywordWeight,
@@ -872,8 +899,10 @@ export function RAGChat() {
 
 
   const pseudoSql = useMemo(
-    () => draftRequirement ? buildPseudoSql(draftRequirement, categoryWeight, keywordWeight) : '',
-    [categoryWeight, draftRequirement, keywordWeight],
+    () => draftRequirement
+      ? buildPseudoSql(draftRequirement, categoryWeight, keywordWeight, libraryCategory)
+      : '',
+    [categoryWeight, draftRequirement, keywordWeight, libraryCategory],
   );
 
   const handleApplyTemplate = useCallback((template: RequirementTemplate) => {
@@ -908,16 +937,16 @@ export function RAGChat() {
   );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#0d0f12] text-slate-100">
+    <div className="app-shell flex h-screen overflow-hidden text-slate-100">
       {/* 1. Left Sidebar (Desktop) */}
-      <aside className="hidden h-full w-56 shrink-0 border-r border-[#282b31] bg-[#111318] p-4 md:flex md:flex-col md:justify-between">
+      <aside className="app-sidebar hidden h-full w-56 shrink-0 p-4 md:flex md:flex-col md:justify-between">
         {renderSidebarContent()}
       </aside>
 
       {/* 2. Middle Column (Chat Console) */}
-      <main className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#0d0f12]">
+      <main className="app-main relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         {/* Sticky Header */}
-        <header className="sticky top-0 z-30 flex shrink-0 items-center justify-between border-b border-[#282b31] bg-[#101216] px-5 py-3">
+        <header className="app-header sticky top-0 z-30 flex shrink-0 items-center justify-between px-5 py-3">
           <div className="flex items-center gap-2.5">
             <div>
               <h2 className="text-sm md:text-base font-bold text-slate-100 tracking-tight leading-none">
@@ -931,6 +960,7 @@ export function RAGChat() {
           </div>
 
           <div className="flex items-center gap-2">
+            <AdminAuthBar />
             <button
               onClick={() => setShowLeftDrawer(true)}
               className="md:hidden p-2 rounded-xl bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-slate-200 transition-all active:scale-95"
@@ -1011,6 +1041,7 @@ export function RAGChat() {
               messages={messages}
               exporting={exporting}
               onExport={handleExportExcel}
+              onExportCsv={handleExportCsv}
             />
           )}
         </div>
@@ -1022,12 +1053,12 @@ export function RAGChat() {
           onChange={(value) => setInput(value)}
           onSubmit={handleSubmit}
           isLoading={isLoading}
-        className="z-20 shrink-0 border-t border-[#282b31] bg-[#0d0f12] px-5 py-3"
+        className="app-dock z-20 shrink-0 px-5 py-3"
         />
       </main>
 
       {/* 3. Right Settings Sidebar (Desktop) */}
-      <aside className="hidden h-full w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-[#282b31] bg-[#121419] p-4 lg:flex">
+      <aside className="app-rail hidden h-full w-80 shrink-0 flex-col gap-4 overflow-y-auto p-4 lg:flex">
         <TuningPanel
           targetCount={targetCount}
           onChangeTargetCount={handleTargetCountChange}

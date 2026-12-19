@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { z } from 'zod';
 
 import type { ParsedRequirements } from '@/lib/book-list/types';
@@ -45,7 +46,7 @@ const generateSchema = z
     message: '必须提供 request_id 或 requirements',
   });
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     validateConfig();
     const json = await req.json();
@@ -72,3 +73,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);

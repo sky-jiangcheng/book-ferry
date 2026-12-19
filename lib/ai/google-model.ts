@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createOpenAI } from '@ai-sdk/openai';
+import type { LanguageModel } from 'ai';
 
 import config from '@/lib/config/environment';
 import { GEMINI_BASE_URL } from '@/lib/config/provider-config';
@@ -23,7 +24,24 @@ export function createGoogleModel(options: GoogleModelConfig) {
   return openai(normalizeModelId(options.model));
 }
 
-const configuredModel = createGoogleModel(config.google);
+/**
+ * OpenRouter speaks the OpenAI chat-completions API only (no `/responses`),
+ * so we must use `openai.chat(...)` — calling the provider directly would hit
+ * the Responses API and 404.
+ */
+function createOpenRouterModel(): LanguageModel {
+  const openai = createOpenAI({
+    apiKey: config.openrouter.apiKey,
+    baseURL: config.openrouter.baseUrl,
+    headers: { 'X-Title': 'book-ferry' },
+  });
+
+  return openai.chat(config.openrouter.model);
+}
+
+const configuredModel: LanguageModel = config.openrouter.apiKey
+  ? createOpenRouterModel()
+  : createGoogleModel(config.google);
 
 export function getGoogleModel() {
   return configuredModel;

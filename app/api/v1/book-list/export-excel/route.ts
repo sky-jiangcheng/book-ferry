@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { z } from 'zod';
 
 import { logServerError, buildSafeErrorResponse } from '@/lib/utils/safe-error';
@@ -25,6 +26,8 @@ const exportSchema = z.object({
     .optional(),
   budget: z.number().nonnegative().optional().nullable().default(null),
   total_price: z.number().nonnegative().optional().nullable().default(null),
+  // 'xlsx' (default) or 'csv' — CSV is lighter for very large book lists.
+  format: z.enum(['xlsx', 'csv']).optional().default('xlsx'),
 });
 
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
@@ -57,7 +60,7 @@ function isAbnormalId(id: string): boolean {
   return !/^97[89]\d{10}$/.test(id) && !/^\d{10}$/.test(id);
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const json = await req.json();
     const body = exportSchema.parse(json);
@@ -148,6 +151,22 @@ export async function POST(req: NextRequest) {
 
     worksheet.getCell('A2').value = String(rowIndex - 1);
 
+    if (body.format === 'csv') {
+      // UTF-8 BOM so Excel opens Chinese filenames/columns correctly.
+      const csvRaw = Buffer.from(await workbook.csv.writeBuffer());
+      const csvBytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), csvRaw]);
+      const csvName = filename.replace(/\.xlsx$/, '.csv');
+      const encodedCsvName = encodeURIComponent(csvName);
+      return new NextResponse(new Uint8Array(csvBytes), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodedCsvName}`,
+          'Content-Length': String(csvBytes.length),
+        },
+      });
+    }
+
     const buf = await workbook.xlsx.writeBuffer();
     const uint8 = new Uint8Array(buf);
 
@@ -169,3 +188,6 @@ export async function POST(req: NextRequest) {
 }
 
 export const maxDuration = 60;
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('export', POSTHandler);

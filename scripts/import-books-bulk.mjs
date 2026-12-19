@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 
-import { createPool } from '@vercel/postgres';
+import { createPool } from "./lib/local-pg.mjs";
 
 import { loadEnvFile } from './lib/load-env.mjs';
 

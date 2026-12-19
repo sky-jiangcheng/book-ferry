@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 
 import { searchCatalog } from '@/lib/clients/catalog-service';
 import type { CatalogSearchFilters } from '@/lib/types/rag';
@@ -16,7 +17,7 @@ async function handleSearch(
   });
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const body = (await req.json()) as CatalogSearchFilters;
     return await handleSearch(body);
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
 }
 
 /** GET 支持：从 URL 查询参数解析搜索条件 */
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const filters: CatalogSearchFilters = {};
@@ -69,3 +70,7 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);
+export const GET = withGateway('query', GETHandler);

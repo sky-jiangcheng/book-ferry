@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { runRAGPipeline } from '@/lib/agents/orchestrator';
 import type { RAGPipelineResult } from '@/lib/agents/orchestrator';
 import { validateConfig, config } from '@/lib/config/environment';
@@ -6,6 +7,7 @@ import type { AgentProgress, RequirementAnalysis } from '@/lib/types/rag';
 import { corsHeaders, handleCorsPreflightRequest } from '@/lib/utils/cors';
 import { getSafeErrorMessage, buildSafeErrorResponse, logServerError } from '@/lib/utils/safe-error';
 import { buildRecommendationSummary } from '@/lib/utils/recommendation-summary';
+import { sanitizeRequirementConstraints } from '@/lib/agents/requirement-agent';
 import { z } from 'zod';
 
 const requirementSchema = z.object({
@@ -20,15 +22,26 @@ const requirementSchema = z.object({
     price_min: z.number().optional(),
     price_max: z.number().optional(),
     publication_year_min: z.number().int().min(1900).max(2100).optional(),
+    publication_year_max: z.number().int().min(1900).max(2100).optional(),
     exclude_keywords: z.array(z.string()).optional(),
   }),
   preferences: z.array(z.string()),
   needs_clarification: z.boolean(),
   clarification_questions: z.array(z.string()),
   analysis_strategy: z.enum(['llm', 'local-fallback']).optional(),
+  // Must be declared here or Zod silently strips it before it reaches the
+  // pipeline (searchCatalog falls back to it as the library filter).
+  inferred_library_type: z.enum(['公共馆', '成人目录', '初高中', '小学', '大学', 'none']).optional(),
 });
 
-const STREAM_TIMEOUT_MS = 9000;
+/**
+ * Total budget for the SSE chat stream. Serverless keeps the old 9s ceiling;
+ * self-hosted deployments get a much longer budget because large requests
+ * (hundreds of books) plus LLM requirement parsing easily exceed 9s.
+ * Overridable via CHAT_STREAM_TIMEOUT_MS.
+ */
+const STREAM_TIMEOUT_MS =
+  Number(process.env.CHAT_STREAM_TIMEOUT_MS) || (config.vercel.enabled ? 9000 : 120000);
 
 function encodeSseEvent(event: string, data: unknown): Uint8Array {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -49,11 +62,12 @@ const chatRequestSchema = z.object({
     .optional()
     .transform((s) => s?.trim() || undefined),
   fast: z.boolean().optional().default(false),
-  // Recommendation count ceiling for the chat endpoint. The chat path runs
-  // under a ~9s timeout, so this stays well below the DB/export ceiling
-  // (10,000) reachable via the book-list generation API. The TuningPanel UI
-  // matches this bound so the slider can never request more than allowed here.
-  limit: z.number().int().min(1).max(200).optional(),
+  // Recommendation count ceiling for the chat endpoint. Raising it means more
+  // candidates (target_count × 4) and a bigger response payload, so it stays
+  // below the book-list generation API's DB/export ceiling (10,000).
+  // The TuningPanel UI matches this bound so the slider can never request
+  // more than allowed here.
+  limit: z.number().int().min(1).max(1000).optional(),
   excludeKeywords: z.array(z.string()).optional(),
   categoryWeight: z.number().min(0).max(10).optional(),
   keywordWeight: z.number().min(0).max(10).optional(),
@@ -65,7 +79,7 @@ export async function OPTIONS(req: NextRequest) {
   return handleCorsPreflightRequest(req);
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     // Validate configuration
     validateConfig();
@@ -92,7 +106,18 @@ export async function POST(req: NextRequest) {
 
     const { query, sessionId, fast, limit, excludeKeywords, categoryWeight, keywordWeight, confirmedRequirement, libraryCategory } = parseResult.data;
 
-    return await handleRequest(query, sessionId, fast, limit, excludeKeywords, categoryWeight, keywordWeight, confirmedRequirement, libraryCategory, req);
+    // A confirmed requirement can come from a stale localStorage draft with
+    // LLM placeholder bounds (e.g. price_max: 0 → keyword search returns 0
+    // books and silently falls back to the popular pool). Clean it up here
+    // as well as in the requirement agent.
+    const safeConfirmedRequirement = confirmedRequirement
+      ? {
+          ...confirmedRequirement,
+          constraints: sanitizeRequirementConstraints(confirmedRequirement.constraints),
+        }
+      : undefined;
+
+    return await handleRequest(query, sessionId, fast, limit, excludeKeywords, categoryWeight, keywordWeight, safeConfirmedRequirement, libraryCategory, req);
   } catch (error) {
     logServerError('[RAG Chat]', error);
     return NextResponse.json(
@@ -254,3 +279,6 @@ async function handleFullPipeline(
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);

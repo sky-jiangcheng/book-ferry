@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { withGateway } from '@/lib/gateway';
+import { sql } from "@/lib/db-adapter";
 import { z } from 'zod';
 import { analyzeRequirement, parseExcludedKeywords } from '@/lib/agents/requirement-agent';
 import { suggestExclusionCollisions } from '@/components/query-preparation';
@@ -19,7 +20,7 @@ const requestSchema = z.object({
   llmProvider: providerSchema.optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const parsed = requestSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -28,11 +29,9 @@ export async function POST(req: NextRequest) {
 
     const { query, llmProvider } = parsed.data;
 
-    if (!llmProvider) {
-      return NextResponse.json({ error: '未配置LLM Provider，请在设置中配置' }, { status: 400 });
-    }
-
-    const model = createModel(llmProvider as LLMProviderConfig);
+    // No client-side provider configured → fall back to the server-side
+    // default model (OPENROUTER_* / GOOGLE_* environment configuration).
+    const model = llmProvider ? createModel(llmProvider as LLMProviderConfig) : undefined;
     const requirement = await analyzeRequirement(query, { model });
 
     const inferredType = requirement.inferred_library_type || 'none';
@@ -66,3 +65,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(buildSafeErrorResponse(error, '需求解析失败'), { status: 500 });
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);

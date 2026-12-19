@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { z } from 'zod';
 import { storeFeedback, getSessionFeedback } from '@/lib/feedback';
 import { buildSafeErrorResponse, logServerError } from '@/lib/utils/safe-error';
@@ -16,7 +17,7 @@ const feedbackSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const rawBody = await req.json();
     const parseResult = feedbackSchema.safeParse(rawBody);
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const sessionId = url.searchParams.get('sessionId');
@@ -97,3 +98,7 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);
+export const GET = withGateway('query', GETHandler);

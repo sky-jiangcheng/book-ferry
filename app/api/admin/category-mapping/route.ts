@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 
-import { sql } from '@vercel/postgres';
-import { requireAuth } from '@/lib/auth';
+import { sql } from "@/lib/db-adapter";
 
 interface CategoryMapping {
   book_category: string;
@@ -209,9 +209,7 @@ async function recalculateMapping(bookCategory?: string): Promise<{ updated: num
   return { updated: result.rowCount || 0 };
 }
 
-export async function GET(req: NextRequest) {
-  const authError = requireAuth(req);
-  if (authError) return authError;
+async function GETHandler(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
@@ -247,9 +245,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function PATCH(req: NextRequest) {
-  const authError = requireAuth(req);
-  if (authError) return authError;
+async function PATCHHandler(req: NextRequest) {
 
   try {
     const body = await req.json();
@@ -295,9 +291,7 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
-  const authError = requireAuth(req);
-  if (authError) return authError;
+async function POSTHandler(req: NextRequest) {
 
   try {
     const body = await req.json();
@@ -325,3 +319,8 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const GET = withGateway('admin', GETHandler);
+export const PATCH = withGateway('admin', PATCHHandler);
+export const POST = withGateway('admin', POSTHandler);

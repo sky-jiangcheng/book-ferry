@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withGateway } from '@/lib/gateway';
 import { z } from 'zod';
 
 import { BookListHttpError, parseBookListRequirements } from '@/lib/book-list/service';
@@ -10,7 +11,7 @@ const parseSchema = z.object({
   use_history: z.boolean().optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     validateConfig();
     const json = await req.json();
@@ -34,3 +35,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+// API gateway wrapper: identity → policy → rate limit → request log
+export const POST = withGateway('query', POSTHandler);

@@ -10,11 +10,14 @@ export interface LLMProviderConfig {
 
 export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
 
+/** OpenRouter gateway (OpenAI-compatible). Default for self-hosted deployments. */
+export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+
 export const DEFAULT_PROVIDER_CONFIG: LLMProviderConfig = {
   type: 'openai-compatible',
   apiKey: '',
-  model: 'gemini-2.0-flash',
-  baseUrl: GEMINI_BASE_URL,
+  model: 'deepseek/deepseek-v4.1-flash',
+  baseUrl: OPENROUTER_BASE_URL,
 };
 
 const STORAGE_KEY = 'rag-llm-provider';

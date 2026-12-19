@@ -13,12 +13,12 @@
  *
  * Usage:
  *   node scripts/backfill-embeddings.mjs [--env-file .env.local] \
- *     [--batch-size 32] [--limit 0] [--model gemini-embedding-001] [--dimensions N]
+ *     [--batch-size 32] [--limit 0] [--model qwen/qwen3-embedding-8b] [--dimensions N]
  *
- * Requires: GOOGLE_API_KEY, POSTGRES_URL (or DATABASE_URL).
+ * Requires: OPENROUTER_API_KEY (or GOOGLE_API_KEY), POSTGRES_URL (or DATABASE_URL).
  */
 
-import { createPool } from '@vercel/postgres';
+import { createPool } from "./lib/local-pg.mjs";
 
 import { assertEmbeddingDimension, parseVectorColumnDimension } from '../lib/embedding-dimension.mjs';
 import { loadEnvFile } from './lib/load-env.mjs';
@@ -32,7 +32,7 @@ function parseArgs(argv) {
     envFile: '',
     batchSize: 32,
     limit: 0,
-    model: 'gemini-embedding-001',
+    model: '',
     dimensions: null,
   };
 
@@ -132,6 +132,37 @@ async function batchEmbedContents(texts, { apiKey, model, dimensions }) {
   return embeddings.map((entry) => entry.values);
 }
 
+/**
+ * OpenRouter embeddings (OpenAI-compatible `/embeddings` endpoint), used when
+ * `OPENROUTER_API_KEY` is set (the Gemini endpoint is not reachable from the
+ * self-hosted server's network).
+ */
+async function batchEmbedContentsOpenRouter(texts, { apiKey, model, dimensions }) {
+  const base = (process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+  const response = await fetch(`${base}/embeddings`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({ model, input: texts, dimensions }),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`OpenRouter embedding API failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+
+  const payload = await response.json();
+  const data = payload?.data;
+  if (!Array.isArray(data) || data.length !== texts.length) {
+    throw new Error(`Embedding count mismatch: sent ${texts.length}, got ${data?.length ?? 0}`);
+  }
+  return [...data]
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    .map((entry) => entry.embedding);
+}
+
 async function fetchPendingBatch(pool, { batchSize }) {
   const result = await pool.query(
     `
@@ -155,10 +186,16 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   loadEnvFile(args.envFile);
 
-  const apiKey = process.env.GOOGLE_API_KEY;
+  const apiKey = process.env.OPENROUTER_API_KEY || process.env.GOOGLE_API_KEY;
+  const openRouterKey = process.env.OPENROUTER_API_KEY;
   const connectionString = process.env.POSTGRES_URL || process.env.DATABASE_URL;
-  if (!apiKey) throw new Error('Missing GOOGLE_API_KEY');
+  if (!apiKey) throw new Error('Missing OPENROUTER_API_KEY (or GOOGLE_API_KEY)');
   if (!connectionString) throw new Error('Missing POSTGRES_URL or DATABASE_URL');
+
+  const model =
+    args.model ||
+    process.env.EMBEDDING_MODEL ||
+    (openRouterKey ? 'qwen/qwen3-embedding-8b' : 'gemini-embedding-001');
 
   const pool = createPool({ connectionString });
 
@@ -194,11 +231,9 @@ async function main() {
       if (books.length === 0) break;
 
       const texts = books.map(buildEmbeddingText);
-      const vectors = await batchEmbedContents(texts, {
-        apiKey,
-        model: args.model,
-        dimensions,
-      });
+      const vectors = openRouterKey
+        ? await batchEmbedContentsOpenRouter(texts, { apiKey, model, dimensions })
+        : await batchEmbedContents(texts, { apiKey, model, dimensions });
 
       for (let i = 0; i < books.length; i += 1) {
         assertEmbeddingDimension(vectors[i], dimensions);

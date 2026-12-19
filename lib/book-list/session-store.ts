@@ -6,17 +6,16 @@ import { REDIS_KEYS, TTL } from '@/lib/utils/redis-keys';
 
 // ── Postgres fallback (only available when POSTGRES_URL is set) ──
 
-let sql: typeof import('@vercel/postgres').sql | null = null;
-try {
-  if (process.env.POSTGRES_URL) {
-    // Dynamic import keeps @vercel/postgres optional (it may be absent when
-    // POSTGRES_URL is unset and the memory/Redis fallbacks are in use).
-    const postgresModule = await import('@vercel/postgres');
-    sql = postgresModule.sql;
+// Use the local Postgres adapter (self-hosted Postgres via POSTGRES_URL or
+// DATABASE_URL). Enabled whenever a connection string is set.
+const hasPostgres = Boolean(process.env.POSTGRES_URL || process.env.DATABASE_URL);
+let sql: typeof import("@/lib/db-adapter").sql | null = null;
+if (hasPostgres) {
+  try {
+    sql = (await import("@/lib/db-adapter")).sql;
+  } catch (error) {
+    console.warn("[session-store] Postgres adapter unavailable, using memory fallback:", error);
   }
-} catch (error) {
-  // @vercel/postgres not installed or unavailable — fall through to memory.
-  console.warn('[session-store] @vercel/postgres unavailable, using memory fallback:', error);
 }
 
 let tableEnsured = false;

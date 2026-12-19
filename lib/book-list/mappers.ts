@@ -68,6 +68,17 @@ export function requirementAnalysisToParsed(
  * Rebuild structured requirement for the Vercel RAG pipeline without a second LLM parse
  * (used after /book-list/parse or when the client sends `requirements` directly).
  */
+/**
+ * Textbook/teaching-material terms used when `exclude_textbooks` is on.
+ * These are matched (case-insensitive substring) against title/author/category
+ * in the retrieval and recommendation filters.
+ */
+export const TEXTBOOK_EXCLUSION_KEYWORDS: readonly string[] = [
+  '教材', '教辅', '教科书', '课本', '习题', '试卷', '练习册', '学习指导', '参考答案',
+  '填图册', '填充图册', '地图册', '教参', '教学参考', '教师用书', '教案', '导学案',
+  '必修', '选择性必修', '中外历史纲要', '课标',
+];
+
 export function parsedRequirementsToRequirementAnalysis(
   originalQuery: string,
   parsed: ParsedRequirements,
@@ -80,6 +91,10 @@ export function parsedRequirementsToRequirementAnalysis(
   const constraints: RequirementAnalysis['constraints'] = {
     target_count: limit,
   };
+
+  if (parsed.exclude_textbooks) {
+    constraints.exclude_keywords = [...TEXTBOOK_EXCLUSION_KEYWORDS];
+  }
 
   for (const line of parsed.constraints ?? []) {
     const budgetMatch = line.match(/预算[^\d¥]*[¥]?\s*(\d+(?:\.\d+)?)/);

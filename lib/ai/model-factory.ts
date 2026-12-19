@@ -4,8 +4,12 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LLMProviderConfig } from '@/lib/config/provider-config';
 import type { LanguageModel } from 'ai';
 
-function normalizeModelId(model: string): string {
-  return model.replace(/^(google\/|openai\/)/, '');
+function normalizeModelId(model: string, baseUrl?: string): string {
+  // Only the Gemini OpenAI-compatible endpoint expects the bare model id
+  // (without its `google/` vendor prefix). OpenRouter and other
+  // OpenAI-compatible gateways need the namespaced id (e.g. `deepseek/...`).
+  const isGoogleCompat = !baseUrl || baseUrl.includes('generativelanguage.googleapis.com');
+  return isGoogleCompat ? model.replace(/^(google\/|openai\/)/, '') : model;
 }
 
 function createNormalizedFetch(): typeof fetch {
@@ -43,5 +47,7 @@ export function createModel(config: LLMProviderConfig): LanguageModel {
     baseURL: config.baseUrl || undefined,
     fetch: createNormalizedFetch(),
   });
-  return openai(normalizeModelId(config.model));
+  // `openai.chat(...)` talks to `/chat/completions`, which is what OpenRouter
+  // and the Gemini OpenAI-compatible endpoint actually implement.
+  return openai.chat(normalizeModelId(config.model, config.baseUrl));
 }

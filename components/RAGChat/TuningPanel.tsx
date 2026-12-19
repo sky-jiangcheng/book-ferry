@@ -4,14 +4,13 @@ import { Filter, Loader2, Plus, Sliders, Trash2 } from 'lucide-react';
 /**
  * Recommendation count bounds for the chat UI.
  *
- * The chat endpoint runs under a ~9s timeout, so the slider ceiling is capped
- * well below what the DB/export path supports. Larger batches (up to 10,000)
- * are reachable via the dedicated book-list generation/export API instead.
+ * Matches the `/api/rag/chat` schema ceiling (1..1000). The book-list API
+ * (up to 10,000) remains the path for even larger batches.
  */
 const COUNT_MIN = 5;
-const COUNT_MAX = 200;
+const COUNT_MAX = 1000;
 /** Preset rungs offered as quick-pick options (in ascending order). */
-const COUNT_PRESETS: readonly number[] = [30, 50, 100, 150, 200];
+const COUNT_PRESETS: readonly number[] = [30, 50, 100, 200, 500, 1000];
 
 interface LibraryCategory {
   code: string;

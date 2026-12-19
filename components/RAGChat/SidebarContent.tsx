@@ -1,6 +1,6 @@
 'use client';
 
-import { Sparkles, Plus, MessageSquare, Trash2, Bookmark } from 'lucide-react';
+import { Plus, MessageSquare, Trash2, Bookmark } from 'lucide-react';
 import type { SessionItem } from '@/components/rag-chat-utils';
 import type { RequirementTemplate } from '@/components/query-preparation';
 import { LLMSettingsDialog } from '@/components/RAGChat/LLMSettingsDialog';
@@ -41,13 +41,11 @@ export function SidebarContent({
   return (
     <div className="flex flex-col justify-between h-full">
       <div className="flex flex-col h-full min-h-0">
-        <div className="flex items-center gap-2 px-1 py-3 mb-4 select-none">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white border border-white/10 shadow-md">
-            <Sparkles className="w-4 h-4" />
-          </div>
+        <div className="flex items-center gap-3 px-1 py-3 mb-4 select-none">
+          <div className="brand-seal">書</div>
           <div>
-            <h1 className="text-sm font-bold text-slate-200 tracking-tight leading-none">BookStore RAG</h1>
-            <span className="text-[9px] text-slate-500 font-mono">v1.2</span>
+            <h1 className="brand-title">書渡</h1>
+            <span className="brand-sub">Book Ferry</span>
           </div>
         </div>
 
@@ -57,13 +55,12 @@ export function SidebarContent({
             onCreateSession();
             onClose?.();
           }}
-          className="flex items-center justify-center gap-2 w-full py-2.5 px-4 mb-4 rounded-xl border border-white/10 hover:border-blue-500/40 hover:bg-slate-900/60 text-slate-200 hover:text-white transition-all text-xs font-bold shadow-md shadow-black/10 active:scale-95"
-        >
-          <Plus className="w-4 h-4 text-blue-400" />
+          className="new-session-btn flex items-center justify-center gap-2 w-full py-2.5 px-4 mb-4 rounded-xl transition-all text-xs font-bold shadow-md shadow-black/10 active:scale-95">
+          <Plus className="w-4 h-4 text-amber-300" />
           <span>新建推荐会话</span>
         </button>
 
-        <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-2 px-1">
+        <div className="text-[10px] text-amber-200/70 font-bold uppercase tracking-[0.2em] mb-2 px-1">
           会话历史
         </div>
 
@@ -82,14 +79,10 @@ export function SidebarContent({
                   onSaveSessionAsTemplate(sess);
                 }}
                 title="右键保存为需求模板并修改模板名称"
-                className={`group flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all duration-300 border text-xs font-semibold select-none ${
-                  isActive
-                    ? 'bg-blue-600/15 text-blue-400 border-blue-500/25 shadow-sm shadow-blue-500/5'
-                    : 'bg-transparent text-slate-400 border-transparent hover:bg-slate-900/45 hover:text-slate-200'
-                }`}
+                className={`session-item group flex items-center justify-between p-3 rounded-xl cursor-pointer text-xs font-semibold select-none ${isActive ? 'session-item-active' : 'text-slate-400'}`}
               >
                 <div className="flex items-center gap-2 truncate flex-1 min-w-0 pr-1">
-                  <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
+                  <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-amber-300' : 'text-slate-500'}`} />
                   <span className="truncate">{sess.title || '新推荐会话'}</span>
                 </div>
 
