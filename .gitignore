@@ -60,3 +60,6 @@ Thumbs.db
 # Superpowers & Worktrees
 .superpowers/
 .worktrees/
+
+# Local scratch / migration artifacts (not part of the app)
+_scratch/
